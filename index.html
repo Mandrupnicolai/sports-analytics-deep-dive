@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="A sports analytics deep dive: trends, player lab, and an explainable match simulator."
+    />
+    <meta name="theme-color" content="#0b1020" />
+    <title>Sports Analytics Deep Dive</title>
+    <style>
+      :root {
+        --boot-bg: #0b1020;
+        --boot-panel: rgba(255, 255, 255, 0.07);
+        --boot-text: rgba(255, 255, 255, 0.92);
+        --boot-muted: rgba(255, 255, 255, 0.7);
+        --boot-border: rgba(255, 255, 255, 0.12);
+        --boot-brand: #7c5cff;
+        --boot-brand-2: #2dd4bf;
+        --boot-radius: 18px;
+        --boot-shadow: 0 18px 55px rgba(0, 0, 0, 0.4);
+        --boot-sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica,
+          Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        font-family: var(--boot-sans);
+        color: var(--boot-text);
+        background:
+          radial-gradient(1100px 650px at 8% 10%, rgba(124, 92, 255, 0.19), transparent 60%),
+          radial-gradient(900px 540px at 92% 18%, rgba(45, 212, 191, 0.14), transparent 55%),
+          radial-gradient(900px 700px at 40% 100%, rgba(245, 158, 11, 0.11), transparent 55%),
+          linear-gradient(0deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.02)),
+          repeating-linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.04) 0px,
+            rgba(255, 255, 255, 0.04) 1px,
+            transparent 1px,
+            transparent 80px
+          ),
+          repeating-linear-gradient(
+            0deg,
+            rgba(255, 255, 255, 0.03) 0px,
+            rgba(255, 255, 255, 0.03) 1px,
+            transparent 1px,
+            transparent 80px
+          ),
+          var(--boot-bg);
+      }
+
+      /* Subtle stadium-lights texture */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(650px 220px at 8% 0%, rgba(255, 255, 255, 0.12), transparent 65%),
+          radial-gradient(650px 220px at 92% 0%, rgba(255, 255, 255, 0.12), transparent 65%),
+          radial-gradient(900px 260px at 50% 0%, rgba(255, 255, 255, 0.08), transparent 70%);
+        opacity: 0.75;
+      }
+
+      #root {
+        min-height: 100%;
+        display: grid;
+      }
+
+      #boot {
+        margin: 0 auto;
+        width: min(980px, calc(100% - 32px));
+        align-self: center;
+        padding: 34px 18px;
+      }
+
+      .boot-panel {
+        background: linear-gradient(180deg, var(--boot-panel), rgba(255, 255, 255, 0.03));
+        border: 1px solid var(--boot-border);
+        border-radius: var(--boot-radius);
+        box-shadow: var(--boot-shadow);
+        padding: 22px 20px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .boot-panel::after {
+        content: "";
+        position: absolute;
+        inset: -1px;
+        background:
+          linear-gradient(135deg, rgba(124, 92, 255, 0.18), transparent 45%),
+          linear-gradient(225deg, rgba(45, 212, 191, 0.14), transparent 55%);
+        pointer-events: none;
+        mix-blend-mode: screen;
+        opacity: 0.9;
+      }
+
+      .boot-row {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .boot-logo {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, var(--boot-brand), var(--boot-brand-2));
+        box-shadow: 0 14px 45px rgba(0, 0, 0, 0.35);
+      }
+
+      .boot-title {
+        display: grid;
+        gap: 2px;
+      }
+
+      .boot-title h1 {
+        margin: 0;
+        font-size: 18px;
+        letter-spacing: -0.25px;
+      }
+
+      .boot-title p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--boot-muted);
+      }
+
+      .boot-kicker {
+        font-size: 12px;
+        color: var(--boot-muted);
+        border: 1px solid var(--boot-border);
+        padding: 8px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        white-space: nowrap;
+      }
+
+      .boot-body {
+        position: relative;
+        z-index: 1;
+        margin-top: 16px;
+        display: grid;
+        gap: 12px;
+      }
+
+      .boot-skel {
+        border: 1px solid var(--boot-border);
+        background: rgba(255, 255, 255, 0.04);
+        border-radius: 14px;
+        padding: 12px;
+      }
+
+      .boot-progress {
+        height: 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--boot-border);
+        overflow: hidden;
+      }
+
+      .boot-progress > span {
+        display: block;
+        height: 100%;
+        width: 40%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--boot-brand), var(--boot-brand-2));
+        animation: boot-sweep 1.4s ease-in-out infinite;
+      }
+
+      .boot-hint {
+        font-size: 13px;
+        color: var(--boot-muted);
+        line-height: 1.35;
+      }
+
+      .boot-hint code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+          "Courier New", monospace;
+        font-size: 12px;
+        padding: 2px 6px;
+        border-radius: 8px;
+        border: 1px solid var(--boot-border);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--boot-text);
+      }
+
+      @keyframes boot-sweep {
+        0% {
+          transform: translateX(-30%);
+          opacity: 0.7;
+        }
+        50% {
+          transform: translateX(120%);
+          opacity: 1;
+        }
+        100% {
+          transform: translateX(260%);
+          opacity: 0.7;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .boot-progress > span {
+          animation: none;
+          width: 60%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot" aria-label="Loading Sports Analytics Deep Dive">
+        <div class="boot-panel" role="status" aria-live="polite">
+          <div class="boot-row">
+            <div class="boot-brand">
+              <div class="boot-logo" aria-hidden="true"></div>
+              <div class="boot-title">
+                <h1>Sports Analytics Deep Dive</h1>
+                <p>From pitch texture to probabilities — explainable, shareable, and fast.</p>
+              </div>
+            </div>
+            <div class="boot-kicker">Loading dashboard…</div>
+          </div>
+
+          <div class="boot-body">
+            <div class="boot-skel">
+              <div class="boot-progress" aria-label="Loading progress">
+                <span aria-hidden="true"></span>
+              </div>
+              <p class="boot-hint" style="margin: 10px 0 0">
+                Tip: jump directly to a section via URL hash, e.g. <code>#simulator</code>.
+              </p>
+            </div>
+
+            <div class="boot-skel">
+              <p class="boot-hint" style="margin: 0">
+                This is a demo UI with sample data. Replace <code>src/data/sampleData.ts</code> to
+                plug in real matches and players.
+              </p>
+            </div>
+          </div>
+        </div>
+        <noscript>
+          <div class="boot-skel" style="margin-top: 14px">
+            <p class="boot-hint" style="margin: 0">
+              JavaScript is required to run the interactive analytics dashboard.
+            </p>
+          </div>
+        </noscript>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
